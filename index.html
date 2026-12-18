@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Return Visits</title>
+<meta name="theme-color" content="#13233a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Return Visits">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header id="top">
+  <h1 id="title">Return Visits</h1>
+  <div id="locbadge" class="badge off">Location off</div>
+</header>
+
+<main>
+  <!-- MAP -->
+  <section id="view-map" class="view">
+    <div id="map"></div>
+    <div class="mapbar">
+      <button id="btn-locate" class="pill">Show my location</button>
+      <button id="btn-fit" class="pill ghost">Whole territory</button>
+    </div>
+    <div id="map-sheet" class="sheet" hidden></div>
+  </section>
+
+  <!-- NEXT -->
+  <section id="view-next" class="view" hidden>
+    <div class="pad">
+      <div class="row between">
+        <h2>Who to visit next</h2>
+      </div>
+      <p id="next-hint" class="muted"></p>
+      <div class="row wrap gap">
+        <label class="chip"><input type="radio" name="nextsort" value="near" checked> Closest to me</label>
+        <label class="chip"><input type="radio" name="nextsort" value="due"> Longest since visit</label>
+        <label class="chip"><input type="radio" name="nextsort" value="area"> By area</label>
+      </div>
+      <button id="btn-walk" class="primary block" hidden>Plan a walk to the 5 closest</button>
+      <div id="next-list"></div>
+    </div>
+  </section>
+
+  <!-- PEOPLE -->
+  <section id="view-people" class="view" hidden>
+    <div class="pad">
+      <div class="row between">
+        <h2>Everyone</h2>
+        <button id="btn-add" class="primary">Add</button>
+      </div>
+      <input id="search" type="search" placeholder="Search name, street, note, scripture">
+      <div class="row wrap gap">
+        <label class="chip"><input type="radio" name="pfilter" value="all" checked> All</label>
+        <label class="chip"><input type="radio" name="pfilter" value="map"> On map</label>
+        <label class="chip"><input type="radio" name="pfilter" value="phone"> Phone only</label>
+        <label class="chip"><input type="radio" name="pfilter" value="fix"> Needs address fix</label>
+        <label class="chip"><input type="radio" name="pfilter" value="out"> Outside territory</label>
+      </div>
+      <p id="people-count" class="muted"></p>
+      <div id="people-list"></div>
+    </div>
+  </section>
+
+  <!-- SCHEDULE -->
+  <section id="view-schedule" class="view" hidden>
+    <div class="pad">
+      <h2>Schedule</h2>
+      <p class="muted" id="cal-note">Plan a visit from anyone's page. Each one can go straight into your calendar.</p>
+      <div id="sched-list"></div>
+      <button id="btn-ics-all" class="ghost block">Add all upcoming to my calendar (.ics)</button>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view" hidden>
+    <div class="pad">
+      <h2>Settings</h2>
+      <div class="card">
+        <h3>Your data</h3>
+        <p class="muted">Everything stays on this phone. Nothing is sent anywhere except an address you type, which is looked up on the NYC city map service to place the pin.</p>
+        <label class="primary block filebtn">Import list (.json or .csv)<input id="file-import" type="file" accept=".json,.csv,application/json,text/csv" hidden></label>
+        <button id="btn-export" class="ghost block">Export backup (.json)</button>
+        <button id="btn-reset" class="danger block">Erase everything</button>
+      </div>
+      <div class="card">
+        <h3>Visit reminders</h3>
+        <label class="field">Call someone "due" after this many days
+          <input id="due-days" type="number" min="1" max="365" inputmode="numeric">
+        </label>
+      </div>
+      <p class="muted small" id="about"></p>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <a href="#map" data-tab="map">Map</a>
+  <a href="#next" data-tab="next">Next</a>
+  <a href="#people" data-tab="people">People</a>
+  <a href="#schedule" data-tab="schedule">Schedule</a>
+  <a href="#settings" data-tab="settings">Settings</a>
+</nav>
+
+<!-- Modal shell -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-card">
+    <button class="close" id="modal-close" aria-label="Close">×</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="js/territory.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
