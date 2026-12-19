@@ -1,5 +1,5 @@
 // Bump CACHE on every deploy.
-const CACHE = 'rv-v0.1.0';
+const CACHE = 'rv-v0.1.1';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/storage.js', 'js/territory.js',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png'];
 const TILES = 'rv-tiles-v1';
@@ -21,6 +21,10 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin === location.origin) {
-    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)));
+    // App files: network first so updates show up on the next open; cache when offline.
+    e.respondWith(fetch(e.request).then(r => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+      return r;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true })));
   }
 });

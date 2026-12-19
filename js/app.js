@@ -1,7 +1,7 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.1.0';
-const BUILD = '2026-12-12';
+const VERSION = '0.1.1';
+const BUILD = '2026-12-19';
 const TZ = 'America/New_York';
 
 const state = { people: [], schedule: [], me: null, watchId: null, dueDays: 30, tab: 'map', mapReady: false };
@@ -178,8 +178,9 @@ function startLocation() {
     }
     first = false;
     $('#btn-locate').textContent = 'Center on me';
-    if (state.tab !== 'map') renderAll();
-    else renderNextThrottled();
+    // Only the Next list depends on where you are. Re-rendering other tabs on every
+    // GPS update wiped whatever you were typing (e.g. the due-days setting).
+    if (state.tab === 'next') renderNextThrottled();
   }, err => {
     $('#locbadge').className = 'badge off'; $('#locbadge').textContent = 'Location off';
     state.watchId = null;
@@ -500,7 +501,7 @@ function renderAll() {
   if (state.tab === 'next') renderNext();
   if (state.tab === 'people') renderPeople();
   if (state.tab === 'schedule') renderSchedule();
-  if (state.tab === 'settings') { $('#due-days').value = state.dueDays; }
+  if (state.tab === 'settings' && document.activeElement !== $('#due-days')) $('#due-days').value = state.dueDays;
   $('#about').textContent = `Return Visits ${VERSION} · built ${BUILD} · ${state.people.length} people on this device`;
 }
 
@@ -522,7 +523,16 @@ async function main() {
   $('#btn-ics-all').onclick = () => downloadFile('return-visits.ics', icsText(upcoming()), 'text/calendar');
   $('#btn-reset').onclick = () => confirmBox('Erase every person and plan from this phone? Export a backup first.', 'Continue', () =>
     confirmBox('Last check: this cannot be undone.', 'Erase everything', async () => { await DB.clear('people'); await DB.clear('schedule'); await load(); renderAll(); toast('Erased'); }, true), true);
-  $('#due-days').onchange = async e => { state.dueDays = Math.max(1, Number(e.target.value) || 30); await DB.setMeta('dueDays', state.dueDays); renderAll(); };
+  let dueT;
+  const saveDue = async (final) => {
+    const el = $('#due-days'), n = Math.round(Number(el.value));
+    if (!(n >= 1 && n <= 365)) { if (final) { el.value = state.dueDays; toast('Use a number from 1 to 365'); } return; }
+    if (n === state.dueDays) return;
+    state.dueDays = n; await DB.setMeta('dueDays', n); renderPins(); toast(`Due after ${n} days`);
+  };
+  $('#due-days').addEventListener('input', () => { clearTimeout(dueT); dueT = setTimeout(() => saveDue(false), 700); });
+  $('#due-days').addEventListener('change', () => { clearTimeout(dueT); saveDue(true); });
+  $('#due-days').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
   route();
   if (!state.people.length) { location.hash = '#settings'; toast('Start by importing your list'); }
   // Auto-start location if already granted
