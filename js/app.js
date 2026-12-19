@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const BUILD = '2026-12-19';
 const TZ = 'America/New_York';
 

@@ -1,5 +1,5 @@
 // Bump CACHE on every deploy.
-const CACHE = 'rv-v0.1.1';
+const CACHE = 'rv-v0.1.2';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'css/styles.css', 'js/app.js', 'js/storage.js', 'js/territory.js',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'icons/icon-192.png', 'icons/icon-512.png'];
 const TILES = 'rv-tiles-v1';
