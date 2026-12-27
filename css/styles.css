@@ -86,3 +86,5 @@ textarea{min-height:90px;resize:vertical}
 .visit{cursor:pointer}.visit .vk{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--panel);margin-right:4px}.visit.nh{border-left-color:var(--warn)}
 .visit .when-line{font-size:15px;margin-bottom:2px}#lv-dow{font-weight:600;color:var(--ink)}
 .person .lastv{font-size:14px;font-weight:650;color:var(--brick);margin:1px 0 2px}.person .right{max-width:9.5em;white-space:normal;overflow-wrap:anywhere}.flag{white-space:nowrap}
+.map-key{position:absolute;left:10px;bottom:30px;cursor:pointer;z-index:550;max-width:min(300px,calc(100% - 20px));background:var(--bg);border-radius:14px;box-shadow:0 4px 16px #0004;padding:10px 12px;font-size:14px}
+.key-row{display:flex;align-items:center;gap:10px;margin:5px 0}.key-row .pin,.key-row .me-dot{flex:none}.me-dot.sm{width:16px;height:16px;border-width:2px}

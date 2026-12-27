@@ -28,7 +28,9 @@
     <div class="mapbar">
       <button id="btn-locate" class="pill">Show my location</button>
       <button id="btn-fit" class="pill ghost">Whole territory</button>
+      <button id="btn-key" class="pill ghost">Key</button>
     </div>
+    <div id="map-key" class="map-key" hidden></div>
     <div id="map-sheet" class="sheet" hidden></div>
   </section>
 
@@ -101,6 +103,8 @@
         <label class="field">Call someone "due" after this many days
           <input id="due-days" type="number" min="1" max="365" inputmode="numeric">
         </label>
+        <h3 style="margin-top:12px">Map key</h3>
+        <div id="settings-key"></div>
       </div>
       <p class="muted small" id="about"></p>
     </div>

@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.2.2';
+const VERSION = '0.2.3';
 const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
@@ -57,11 +57,27 @@ function agoText(p) {
   if (n < 730) return `${Math.round(n / 30)} months ago`;
   return `${(n / 365).toFixed(1)} years ago`;
 }
+// Legend text for the dot colors, built from the same thresholds dueClass uses.
+function keyHTML() {
+  const { ok, due } = thresholds();
+  const rows = [
+    ['ok', `Talked within ${ok} days`],
+    ...(due > ok ? [['warn', `Talked ${ok + 1}-${due} days ago (due soon)`]] : []),
+    ['late', `Over ${due} days since you talked (due)`],
+    ['none', 'No contact date on file'],
+  ];
+  return rows.map(([c, t]) => `<div class="key-row"><span class="pin ${c}"></span>${esc(t)}</div>`).join('') +
+    `<div class="key-row"><span class="pin none sched"></span>Blue ring: visit planned</div>
+     <div class="key-row"><span class="me-dot sm"></span>You</div>
+     <div class="key-row muted small">Not-home visits don't change the color. Change the days in Settings.</div>${state.tab === 'map' ? '<div class="key-row muted small">Tap this box to close it.</div>' : ''}`;
+}
+function thresholds() { const ok = Math.max(7, Math.floor(state.dueDays / 2)); return { ok, due: Math.max(ok, state.dueDays) }; }
 function dueClass(p) {
   const n = daysSince(p.lastContact);
   if (n === null) return 'none';
-  if (n <= Math.max(7, state.dueDays / 2)) return 'ok';
-  if (n <= state.dueDays) return 'warn';
+  const { ok, due } = thresholds();
+  if (n <= ok) return 'ok';
+  if (n <= due) return 'warn';
   return 'late';
 }
 
@@ -174,6 +190,8 @@ function initMap() {
     if (pickMode) { const cb = pickMode; pickMode = null; cb(e.latlng); return; }
     $('#map-sheet').hidden = true;
   });
+  $('#map-key').onclick = () => $('#btn-key').click();
+  $('#btn-key').onclick = () => { const k = $('#map-key'); k.hidden = !k.hidden; $('#btn-key').textContent = k.hidden ? 'Key' : 'Hide key'; if (!k.hidden) k.innerHTML = keyHTML(); };
   $('#btn-fit').onclick = () => map.fitBounds(poly.getBounds(), { padding: [20, 20] });
   renderPins();
 }
@@ -592,6 +610,8 @@ function renderAll() {
   if (state.tab === 'people') renderPeople();
   if (state.tab === 'schedule') renderSchedule();
   if (state.tab === 'settings' && document.activeElement !== $('#due-days')) $('#due-days').value = state.dueDays;
+  if (!$('#map-key').hidden) $('#map-key').innerHTML = keyHTML();
+  if (state.tab === 'settings') $('#settings-key').innerHTML = keyHTML();
   $('#about').textContent = `Return Visits ${VERSION} · built ${BUILD} · ${state.people.length} people on this device`;
 }
 
@@ -618,7 +638,7 @@ async function main() {
     const el = $('#due-days'), n = Math.round(Number(el.value));
     if (!(n >= 1 && n <= 365)) { if (final) { el.value = state.dueDays; toast('Use a number from 1 to 365'); } return; }
     if (n === state.dueDays) return;
-    state.dueDays = n; await DB.setMeta('dueDays', n); renderPins(); toast(`Due after ${n} days`);
+    state.dueDays = n; await DB.setMeta('dueDays', n); renderPins(); $('#settings-key').innerHTML = keyHTML(); toast(`Due after ${n} days`);
   };
   $('#due-days').addEventListener('input', () => { clearTimeout(dueT); dueT = setTimeout(() => saveDue(false), 700); });
   $('#due-days').addEventListener('change', () => { clearTimeout(dueT); saveDue(true); });
