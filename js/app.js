@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
@@ -16,6 +16,16 @@ function daysSince(iso) {
   const then = new Date(y, m - 1, d); const now = new Date(); now.setHours(0, 0, 0, 0);
   return Math.round((now - then) / 86400000);
 }
+function nowTime() { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+// "Saturday, Dec 27, 2026 · 2:15 PM". Older entries have no time, so say so instead of guessing.
+function visitWhen(v, opts = {}) {
+  if (!v || !v.date) return 'Date unknown';
+  const [y, m, d] = v.date.split('-').map(Number);
+  const day = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: opts.short ? 'short' : 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  return day + ' · ' + (v.time ? fmtTime(v.time) : 'time not recorded');
+}
+const visitKey = v => (v.date || '') + 'T' + (v.time || '');
+function latestVisit(p, contactOnly) { return p.visits.filter(v => !contactOnly || isContact(v)).sort((a, b) => visitKey(b).localeCompare(visitKey(a)))[0]; }
 function prettyDate(iso) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
@@ -264,7 +274,7 @@ function renderNext() {
   } else if (sort === 'recent') {
     const arr = active.slice().sort((a, b) => (b.lastVisit || '').localeCompare(a.lastVisit || '') || a.name.localeCompare(b.name));
     hint.textContent = 'Most recent visit first, whether or not they were home.';
-    list.innerHTML = arr.map(p => personRow(p, p.lastVisit ? 'Visited ' + esc(agoOf(p.lastVisit)) : '')).join('');
+    list.innerHTML = arr.map(p => personRow(p, p.lastVisit ? esc(visitWhen(latestVisit(p), { short: true })) : '')).join('');
   } else {
     const groups = {};
     for (const p of active) { const g = hasPin(p) ? (p.area || 'Other') : (p.phone ? 'Phone only' : 'No address yet'); (groups[g] ||= []).push(p); }
@@ -327,12 +337,12 @@ function openPerson(id) {
     </div>
     ${p.nextTopic ? `<div class="kv"><b>Share next</b>${esc(p.nextTopic)}</div>` : ''}
     ${p.bestTime ? `<div class="kv"><b>Best time</b>${esc(p.bestTime)}</div>` : ''}
-    <div class="kv"><b>Last contact (talked)</b>${esc(p.lastContact ? prettyDate(p.lastContact) + ' (' + agoText(p) + ')' : (p.lastContactText || 'Unknown'))}</div>
-    ${p.lastVisit && p.lastVisit > (p.lastContact || '') ? `<div class="kv"><b>Last visit</b>${esc(prettyDate(p.lastVisit))}, not home</div>` : ''}
+    <div class="kv"><b>Last contact (talked)</b>${esc(p.lastContact ? visitWhen(latestVisit(p, true)) + ' (' + agoText(p) + ')' : (p.lastContactText || 'Unknown'))}</div>
+    ${p.lastVisit && p.lastVisit > (p.lastContact || '') ? `<div class="kv"><b>Last visit</b>${esc(visitWhen(latestVisit(p)))}, not home</div>` : ''}
     ${p.notes ? `<div class="kv"><b>Notes</b>${esc(p.notes)}</div>` : ''}
     ${sched.length ? `<div class="kv"><b>Planned</b>${sched.map(s => esc(slotText(s))).join('<br>')}</div>` : ''}
     <h3 style="margin-top:16px">History</h3>
-    ${p.visits.length ? '<p class="muted small">Tap an entry to fix it.</p>' + p.visits.map((v, i) => ({ v, i })).sort((a, b) => (b.v.date || '').localeCompare(a.v.date || '')).map(({ v, i }) => `<div class="visit ${isContact(v) ? '' : 'nh'}" data-vi="${i}" role="button" tabindex="0"><b>${esc(prettyDate(v.date))}</b> <span class="vk">${isContact(v) ? 'Talked' : 'Not home'}</span> ${esc(v.note || '')}</div>`).join('') : '<p class="muted">No visits logged yet.</p>'}
+    ${p.visits.length ? '<p class="muted small">Tap an entry to fix it.</p>' + p.visits.map((v, i) => ({ v, i })).sort((a, b) => visitKey(b.v).localeCompare(visitKey(a.v))).map(({ v, i }) => `<div class="visit ${isContact(v) ? '' : 'nh'}" data-vi="${i}" role="button" tabindex="0"><div class="when-line"><b>${esc(visitWhen(v))}</b></div><span class="vk">${isContact(v) ? 'Talked' : 'Not home'}</span> ${esc(v.note || '')}</div>`).join('') : '<p class="muted">No visits logged yet.</p>'}
     <div class="actions">
       <button id="pp-edit">Edit details</button>
       <button id="pp-pin">${hasPin(p) ? 'Move pin' : 'Set pin'}</button>
@@ -348,17 +358,21 @@ function openPerson(id) {
 }
 function logVisit(p) {
   openModal(`<h3>Log a visit with ${esc(p.name)}</h3>
-    <label class="field">Date<input id="lv-date" type="date" value="${todayLocal()}"></label>
+    <div class="row gap"><label class="field" style="flex:1">Date<input id="lv-date" type="date" value="${todayLocal()}"></label>
+    <label class="field" style="flex:1">Time<input id="lv-time" type="time" value="${nowTime()}"></label></div>
+    <p class="muted small" id="lv-dow"></p>
     ${kindPicker('lv', 'contact')}
     <label class="field">What happened<textarea id="lv-note" placeholder="What you discussed, what you left, their question"></textarea></label>
     <label class="field">Share next time<input id="lv-next" type="text" value="${esc(p.nextTopic)}"></label>
     <label class="field">Best time to come back<input id="lv-best" type="text" value="${esc(p.bestTime)}"></label>
     <div class="actions"><button id="lv-cancel">Cancel</button><button class="primary" id="lv-save">Save</button></div>`);
+  const dow = () => { const v = $('#lv-date').value; $('#lv-dow').textContent = v ? visitWhen({ date: v, time: $('#lv-time').value }) : ''; };
+  $('#lv-date').oninput = dow; $('#lv-time').oninput = dow; dow();
   $('#lv-cancel').onclick = () => openPerson(p.id);
   $('#lv-save').onclick = async () => {
-    const date = $('#lv-date').value || todayLocal();
+    const date = $('#lv-date').value || todayLocal(); const time = $('#lv-time').value || '';
     const kind = document.querySelector('input[name=lv-kind]:checked').value;
-    p.visits.push({ date, note: $('#lv-note').value.trim(), kind });
+    p.visits.push({ date, time, note: $('#lv-note').value.trim(), kind });
     p.nextTopic = $('#lv-next').value.trim(); p.bestTime = $('#lv-best').value.trim();
     // a logged visit fulfils any plan for that person on or before that date
     for (const s of state.schedule.filter(s => s.personId === p.id && s.date <= date && !s.done)) { s.done = true; await DB.put('schedule', s); }
@@ -374,13 +388,16 @@ function kindPicker(prefix, kind) {
 function editVisit(p, i) {
   const v = p.visits[i]; if (!v) return;
   openModal(`<h3>Fix this entry for ${esc(p.name)}</h3>
-    <label class="field">Date<input id="ev-date" type="date" value="${esc(v.date || '')}"></label>
+    <div class="row gap"><label class="field" style="flex:1">Date<input id="ev-date" type="date" value="${esc(v.date || '')}"></label>
+    <label class="field" style="flex:1">Time<input id="ev-time" type="time" value="${esc(v.time || '')}"></label></div>
+    <p class="muted small">${v.time ? '' : 'No time was recorded for this visit. Add one if you remember it.'}</p>
     ${kindPicker('ev', isContact(v) ? 'contact' : 'notHome')}
     <label class="field">Note<textarea id="ev-note">${esc(v.note || '')}</textarea></label>
     <div class="actions"><button id="ev-cancel">Cancel</button><button class="primary" id="ev-save">Save</button><button id="ev-del" class="danger">Delete entry</button></div>`);
   $('#ev-cancel').onclick = () => openPerson(p.id);
   $('#ev-save').onclick = async () => {
     v.date = $('#ev-date').value || v.date; v.note = $('#ev-note').value.trim();
+    const t = $('#ev-time').value; if (t) v.time = t; else delete v.time;
     v.kind = document.querySelector('input[name=ev-kind]:checked').value;
     await savePerson(p); toast('Entry updated'); openPerson(p.id);
   };
@@ -398,7 +415,7 @@ function editPerson(p, isNew) {
     <label class="field">Share next time<input id="ep-next" type="text" value="${esc(p.nextTopic)}"></label>
     <label class="field">Best time<input id="ep-best" type="text" value="${esc(p.bestTime)}"></label>
     <label class="field">Notes<textarea id="ep-notes">${esc(p.notes)}</textarea></label>
-    ${isNew ? `<label class="field">Met on<input id="ep-date" type="date" value="${todayLocal()}"></label>` : ''}
+    ${isNew ? `<div class="row gap"><label class="field" style="flex:1">Met on<input id="ep-date" type="date" value="${todayLocal()}"></label><label class="field" style="flex:1">Time<input id="ep-time" type="time" value="${nowTime()}"></label></div>` : ''}
     <label class="field"><input id="ep-here" type="checkbox" style="width:auto;min-height:0"> Pin at my current location instead of the address</label>
     <div class="actions"><button id="ep-cancel">Cancel</button><button class="primary" id="ep-save">Save</button></div>`);
   $('#ep-cancel').onclick = () => isNew ? closeModal() : openPerson(p.id);
@@ -406,7 +423,7 @@ function editPerson(p, isNew) {
     const name = $('#ep-name').value.trim(); if (!name) { toast('Add a name'); return; }
     const oldAddr = p.address;
     Object.assign(p, { name, address: $('#ep-addr').value.trim(), phone: $('#ep-phone').value.trim(), nextTopic: $('#ep-next').value.trim(), bestTime: $('#ep-best').value.trim(), notes: $('#ep-notes').value.trim() });
-    if (isNew) { const d = $('#ep-date').value || todayLocal(); p.visits.push({ date: d, note: 'First call', kind: 'contact' }); }
+    if (isNew) { const d = $('#ep-date').value || todayLocal(); const t = $('#ep-time').value; p.visits.push({ date: d, ...(t ? { time: t } : {}), note: 'First call', kind: 'contact' }); }
     if ($('#ep-here').checked) {
       if (!state.me) { toast('Turn on location first'); startLocation(); return; }
       p.lat = state.me.lat; p.lon = state.me.lon; p.locationNote = '';
