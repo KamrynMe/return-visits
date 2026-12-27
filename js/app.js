@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.2.3';
+const VERSION = '0.2.4';
 const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
@@ -107,6 +107,8 @@ function dirLink(p) {
   const dest = hasPin(p) ? `${p.lat},${p.lon}` : encodeURIComponent(p.address + ', Brooklyn, NY');
   return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=walking`;
 }
+// Google Maps URLs "pano" action (developers.google.com/maps/documentation/urls). No API key needed.
+function svLink(lat, lon) { return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(+lat).toFixed(6)}%2C${(+lon).toFixed(6)}`; }
 function appleLink(p) {
   const q = hasPin(p) ? `daddr=${p.lat},${p.lon}` : `daddr=${encodeURIComponent(p.address + ', Brooklyn, NY')}`;
   return `https://maps.apple.com/?${q}&dirflg=w`;
@@ -187,10 +189,20 @@ function initMap() {
   map.fitBounds(poly.getBounds(), { padding: [20, 20] });
   pinLayer = L.layerGroup().addTo(map);
   map.on('click', e => {
+    // Ignore taps that began on an overlay (sheet, key, buttons) but reached the map anyway.
+    const tgt = e.originalEvent && e.originalEvent.target;
+    if (tgt && tgt.closest && tgt.closest('.sheet,.map-key,.mapbar')) return;
     if (pickMode) { const cb = pickMode; pickMode = null; cb(e.latlng); return; }
     $('#map-sheet').hidden = true;
   });
   $('#map-key').onclick = () => $('#btn-key').click();
+  $('#btn-sv').onclick = () => {
+    if ($('#btn-sv').textContent === 'Cancel') { pickMode = null; $('#btn-sv').textContent = 'Street View'; toast('Street View cancelled'); return; }
+    $('#btn-sv').textContent = 'Cancel'; $('#map-sheet').hidden = true;
+    toast('Tap a spot inside the territory');
+    const cb = ll => { $('#btn-sv').textContent = 'Street View'; streetViewAt(ll.lat, ll.lng); };
+    setTimeout(() => { pickMode = cb; }, 250); // so the tap that started this doesn't count as the pick
+  };
   $('#btn-key').onclick = () => { const k = $('#map-key'); k.hidden = !k.hidden; $('#btn-key').textContent = k.hidden ? 'Key' : 'Hide key'; if (!k.hidden) k.innerHTML = keyHTML(); };
   $('#btn-fit').onclick = () => map.fitBounds(poly.getBounds(), { padding: [20, 20] });
   renderPins();
@@ -205,12 +217,25 @@ function renderPins() {
     L.marker([p.lat, p.lon], { icon, title: p.name }).addTo(pinLayer).on('click', () => showSheet(p));
   }
 }
+let svMarker;
+function streetViewAt(lat, lon) {
+  if (!inTerritory(lat, lon)) { toast('That spot is outside your territory'); return; }
+  if (svMarker) svMarker.remove();
+  svMarker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="sv-dot"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(map);
+  const s = $('#map-sheet');
+  s.innerHTML = `<div class="row between"><b>Street View here</b><button id="sh-x" aria-label="Close" class="ghost">×</button></div>
+    <p class="muted small">Opens Google Maps at the closest street photo to this spot.</p>
+    <div class="actions"><a class="primary" href="${svLink(lat, lon)}" target="_blank" rel="noopener">Open Street View</a><button id="sv-again">Pick another spot</button></div>`;
+  s.hidden = false;
+  $('#sh-x').onclick = () => { s.hidden = true; if (svMarker) { svMarker.remove(); svMarker = null; } };
+  $('#sv-again').onclick = () => { s.hidden = true; $('#btn-sv').click(); };
+}
 function showSheet(p) {
   const s = $('#map-sheet');
   s.innerHTML = `<div class="row between"><div><div class="nm"><b>${esc(p.name)}</b></div><div class="muted small">${esc(p.address)}</div></div><button id="sh-x" aria-label="Close" class="ghost">×</button></div>
     ${p.nextTopic ? `<div class="kv"><b>Share next</b>${esc(p.nextTopic)}</div>` : ''}
     <div class="muted small">${esc(agoText(p))}${distText(p) ? ' · ' + esc(distText(p)) : ''}</div>
-    <div class="actions"><button class="primary" id="sh-open">Open</button><a href="${dirLink(p)}" target="_blank" rel="noopener">Directions</a></div>`;
+    <div class="actions"><button class="primary" id="sh-open">Open</button><a href="${dirLink(p)}" target="_blank" rel="noopener">Directions</a>${p.inTerritory ? `<a href="${svLink(p.lat, p.lon)}" target="_blank" rel="noopener">Street View</a>` : ''}</div>`;
   s.hidden = false;
   $('#sh-x').onclick = () => s.hidden = true;
   $('#sh-open').onclick = () => openPerson(p.id);
@@ -357,6 +382,7 @@ function openPerson(id) {
       <button id="pp-map">${hasPin(p) ? 'Show on map' : 'Place on map'}</button>
       ${ph.map(x => `<a href="tel:${x.digits}">Call ${esc(x.label)}</a><a href="sms:${x.digits}">Text</a>`).join('')}
       ${p.address || hasPin(p) ? `<a href="${dirLink(p)}" target="_blank" rel="noopener">Google Maps</a><a href="${appleLink(p)}" target="_blank" rel="noopener">Apple Maps</a>` : ''}
+      ${hasPin(p) && p.inTerritory ? `<a href="${svLink(p.lat, p.lon)}" target="_blank" rel="noopener">Street View</a>` : ''}
     </div>
     ${p.nextTopic ? `<div class="kv"><b>Share next</b>${esc(p.nextTopic)}</div>` : ''}
     ${p.bestTime ? `<div class="kv"><b>Best time</b>${esc(p.bestTime)}</div>` : ''}

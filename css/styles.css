@@ -88,3 +88,5 @@ textarea{min-height:90px;resize:vertical}
 .person .lastv{font-size:14px;font-weight:650;color:var(--brick);margin:1px 0 2px}.person .right{max-width:9.5em;white-space:normal;overflow-wrap:anywhere}.flag{white-space:nowrap}
 .map-key{position:absolute;left:10px;bottom:30px;cursor:pointer;z-index:550;max-width:min(300px,calc(100% - 20px));background:var(--bg);border-radius:14px;box-shadow:0 4px 16px #0004;padding:10px 12px;font-size:14px}
 .key-row{display:flex;align-items:center;gap:10px;margin:5px 0}.key-row .pin,.key-row .me-dot{flex:none}.me-dot.sm{width:16px;height:16px;border-width:2px}
+.sv-dot{width:14px;height:14px;border-radius:3px;background:#f5c400;border:2px solid #13233a;box-shadow:0 1px 4px #0007}
+.toast{pointer-events:none}
