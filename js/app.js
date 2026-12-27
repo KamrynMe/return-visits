@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
@@ -230,7 +230,8 @@ function startLocation() {
 let nextT; function renderNextThrottled() { clearTimeout(nextT); nextT = setTimeout(renderNext, 1500); }
 
 /* ---------- rows ---------- */
-function personRow(p, extra = '') {
+// extra: short text for the right column. below: a full-width line under the name (long text goes here).
+function personRow(p, extra = '', below = '') {
   const flags = [];
   if (p.locationNote) flags.push(`<span class="flag">${hasPin(p) ? 'Approximate pin' : 'Address needs a check'}</span>`);
   if (hasPin(p) && p.inTerritory === false) flags.push('<span class="flag out">Outside territory</span>');
@@ -238,7 +239,7 @@ function personRow(p, extra = '') {
   const sub = p.address || (p.phone ? 'Phone: ' + p.phone : 'No address or phone');
   return `<div class="person" data-id="${esc(p.id)}" role="button" tabindex="0">
     <span class="dot ${dueClass(p)}"></span>
-    <div><div class="nm">${esc(p.name)}</div><div class="sub">${esc(sub)}</div>
+    <div><div class="nm">${esc(p.name)}</div>${below ? `<div class="lastv">${below}</div>` : ''}<div class="sub">${esc(sub)}</div>
       ${p.nextTopic ? `<div class="topic">Share: ${esc(p.nextTopic)}</div>` : ''}
       ${p.bestTime ? `<div class="sub">Best time: ${esc(p.bestTime)}</div>` : ''}
       ${flags.join(' ')}</div>
@@ -251,6 +252,10 @@ function bindRows(root) {
   });
 }
 
+function recentLine(p) {
+  const v = latestVisit(p);
+  return v ? `Last visit: ${esc(visitWhen(v, { short: true }))}${isContact(v) ? '' : ' (not home)'}` : 'No visits logged';
+}
 /* ---------- next ---------- */
 function renderNext() {
   const sort = document.querySelector('input[name=nextsort]:checked').value;
@@ -274,7 +279,7 @@ function renderNext() {
   } else if (sort === 'recent') {
     const arr = active.slice().sort((a, b) => (b.lastVisit || '').localeCompare(a.lastVisit || '') || a.name.localeCompare(b.name));
     hint.textContent = 'Most recent visit first, whether or not they were home.';
-    list.innerHTML = arr.map(p => personRow(p, p.lastVisit ? esc(visitWhen(latestVisit(p), { short: true })) : '')).join('');
+    list.innerHTML = arr.map(p => personRow(p, '', recentLine(p))).join('');
   } else {
     const groups = {};
     for (const p of active) { const g = hasPin(p) ? (p.area || 'Other') : (p.phone ? 'Phone only' : 'No address yet'); (groups[g] ||= []).push(p); }
@@ -314,7 +319,7 @@ function renderPeople() {
   if (ps === 'recent') arr.sort((a, b) => (b.lastVisit || '').localeCompare(a.lastVisit || '') || a.name.localeCompare(b.name));
   else arr.sort((a, b) => a.name.localeCompare(b.name));
   $('#people-count').textContent = `${arr.length} of ${state.people.filter(p => p.status !== 'archived').length}`;
-  $('#people-list').innerHTML = arr.length ? arr.map(p => personRow(p)).join('') : `<div class="empty muted">${state.people.length ? 'Nobody matches.' : 'No one yet. Import your list in Settings, or tap Add.'}</div>`;
+  $('#people-list').innerHTML = arr.length ? arr.map(p => personRow(p, '', ps === 'recent' ? recentLine(p) : '')).join('') : `<div class="empty muted">${state.people.length ? 'Nobody matches.' : 'No one yet. Import your list in Settings, or tap Add.'}</div>`;
   bindRows($('#people-list'));
 }
 
