@@ -1,6 +1,6 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.2.4';
+const VERSION = '0.2.5';
 const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
@@ -156,7 +156,14 @@ const byId = id => state.people.find(p => p.id === id);
 /* ---------- toast & modal ---------- */
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
-function openModal(html) { $('#modal-body').innerHTML = html; $('#modal').hidden = false; $('#modal-body').scrollTop = 0; }
+// The first heading of a sheet moves into a header that stays put under the phone's status bar.
+function openModal(html) {
+  const body = $('#modal-body'); body.innerHTML = html;
+  const h = body.firstElementChild && /^H[23]$/.test(body.firstElementChild.tagName) ? body.firstElementChild : null;
+  $('#modal-title').textContent = h ? h.textContent : '';
+  if (h) h.remove();
+  $('#modal').hidden = false; document.querySelector('.modal-card').scrollTop = 0;
+}
 function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
 function confirmBox(msg, okText, onOk, danger) {
   openModal(`<h3>${esc(msg)}</h3><div class="actions"><button id="cb-no">Cancel</button><button id="cb-yes" class="${danger ? 'danger' : 'primary'}">${esc(okText)}</button></div>`);
@@ -674,6 +681,17 @@ async function main() {
   // Auto-start location if already granted
   try { const perm = await navigator.permissions?.query({ name: 'geolocation' }); if (perm && perm.state === 'granted') startLocation(); } catch {}
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  // Home-screen apps on iPhone often resume instead of restarting, so check for a new version
+  // whenever the app comes back to the screen, and reload if there is one.
+  const checkUpdate = async () => {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      const v = (await r.json()).version;
+      if (v && v !== VERSION && $('#modal').hidden) { toast('Updating to ' + v + '…'); setTimeout(() => location.reload(), 600); }
+    } catch {}
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+  checkUpdate();
 }
 main();
 }
