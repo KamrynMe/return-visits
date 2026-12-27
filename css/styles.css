@@ -83,3 +83,4 @@ textarea{min-height:90px;resize:vertical}
 
 @media (prefers-color-scheme:dark){:root{--bg:#0e1726;--panel:#16223a;--ink:#eef2f8;--muted:#9aa7ba;--line:#26344f;--flagbg:#4a3410;--flagink:#ffd28a;--outbg:#4a1a14;--outink:#ffb3a6;--mapbg:#1b2333}}
 .actions .danger{background:transparent;border-color:var(--late);color:var(--late)}
+.visit{cursor:pointer}.visit .vk{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--panel);margin-right:4px}.visit.nh{border-left-color:var(--warn)}

@@ -41,7 +41,8 @@
       <p id="next-hint" class="muted"></p>
       <div class="row wrap gap">
         <label class="chip"><input type="radio" name="nextsort" value="near" checked> Closest to me</label>
-        <label class="chip"><input type="radio" name="nextsort" value="due"> Longest since visit</label>
+        <label class="chip"><input type="radio" name="nextsort" value="due"> Longest since contact</label>
+        <label class="chip"><input type="radio" name="nextsort" value="recent"> Most recent visit</label>
         <label class="chip"><input type="radio" name="nextsort" value="area"> By area</label>
       </div>
       <button id="btn-walk" class="primary block" hidden>Plan a walk to the 5 closest</button>
@@ -63,6 +64,11 @@
         <label class="chip"><input type="radio" name="pfilter" value="phone"> Phone only</label>
         <label class="chip"><input type="radio" name="pfilter" value="fix"> Needs address fix</label>
         <label class="chip"><input type="radio" name="pfilter" value="out"> Outside territory</label>
+      </div>
+      <div class="row wrap gap">
+        <span class="muted small">Sort:</span>
+        <label class="chip"><input type="radio" name="psort" value="name" checked> A to Z</label>
+        <label class="chip"><input type="radio" name="psort" value="recent"> Most recent visit</label>
       </div>
       <p id="people-count" class="muted"></p>
       <div id="people-list"></div>

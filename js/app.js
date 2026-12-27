@@ -1,7 +1,7 @@
 /* Return Visits — main app. Vanilla JS, data in IndexedDB on the device. */
 {
-const VERSION = '0.1.2';
-const BUILD = '2026-12-19';
+const VERSION = '0.2.0';
+const BUILD = '2026-12-27';
 const TZ = 'America/New_York';
 
 const state = { people: [], schedule: [], me: null, watchId: null, dueDays: 30, tab: 'map', mapReady: false };
@@ -20,6 +20,23 @@ function prettyDate(iso) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function agoOf(iso) {
+  const n = daysSince(iso);
+  if (n === null) return '';
+  if (n === 0) return 'today';
+  if (n === 1) return 'yesterday';
+  if (n < 60) return `${n} days ago`;
+  if (n < 730) return `${Math.round(n / 30)} months ago`;
+  return `${(n / 365).toFixed(1)} years ago`;
+}
+/* A visit is any time you went or called. A contact is a visit where you actually talked.
+   kind: 'contact' | 'notHome'. Older entries saved as 'visit' (before 0.2.0) count as contacts. */
+const isContact = v => v.kind !== 'notHome';
+function lastVisitDate(p) { return p.visits.map(v => v.date).filter(Boolean).sort().pop() || null; }
+function recomputeDates(p) {
+  p.lastContact = p.visits.filter(isContact).map(v => v.date).filter(Boolean).sort().pop() || null;
+  p.lastVisit = lastVisitDate(p);
 }
 function agoText(p) {
   const n = daysSince(p.lastContact);
@@ -83,11 +100,24 @@ async function load() {
     p.visits ||= []; p.status ||= 'active'; p.nextTopic ||= ''; p.bestTime ||= ''; p.area ||= '';
     if (hasPin(p)) p.inTerritory = inTerritory(p.lat, p.lon);
   }
+  await migrate(state.people);
+}
+// 0.2.0: last contact is now worked out from the history. Make sure no saved date is lost:
+// a last-contact date with no matching history entry becomes a contact entry.
+async function migrate(people) {
+  const changed = [];
+  for (const p of people) {
+    if (p.schema >= 2) continue;
+    if (p.lastContact && !p.visits.some(v => v.date === p.lastContact)) {
+      p.visits.push({ date: p.lastContact, note: 'Last contact (from your list)', kind: 'contact' });
+    }
+    recomputeDates(p); p.schema = 2; changed.push(p);
+  }
+  if (changed.length) await DB.putMany('people', changed);
 }
 async function savePerson(p) {
   if (hasPin(p)) p.inTerritory = inTerritory(p.lat, p.lon); else p.inTerritory = null;
-  const last = p.visits.map(v => v.date).filter(Boolean).sort().pop();
-  if (last && (!p.lastContact || last > p.lastContact)) p.lastContact = last;
+  recomputeDates(p); p.schema = 2;
   await DB.put('people', p);
   const i = state.people.findIndex(x => x.id === p.id);
   if (i >= 0) state.people[i] = p; else state.people.push(p);
@@ -202,7 +232,7 @@ function personRow(p, extra = '') {
       ${p.nextTopic ? `<div class="topic">Share: ${esc(p.nextTopic)}</div>` : ''}
       ${p.bestTime ? `<div class="sub">Best time: ${esc(p.bestTime)}</div>` : ''}
       ${flags.join(' ')}</div>
-    <div class="right">${esc(agoText(p))}${extra ? '<br>' + extra : ''}</div></div>`;
+    <div class="right">${esc(agoText(p))}${p.lastVisit && p.lastVisit > (p.lastContact || '') ? '<br>Not home ' + esc(agoOf(p.lastVisit)) : ''}${extra ? '<br>' + extra : ''}</div></div>`;
 }
 function bindRows(root) {
   root.querySelectorAll('.person').forEach(el => {
@@ -224,13 +254,17 @@ function renderNext() {
       $('#nx-loc').onclick = startLocation; return;
     }
     const near = active.filter(hasPin).map(p => ({ p, d: miles(state.me, p) })).sort((a, b) => a.d - b.d);
-    hint.textContent = `${near.length} people with a pin, closest first. Phone-only contacts are under "Longest since visit".`;
+    hint.textContent = `${near.length} people with a pin, closest first. Phone-only contacts are under "Longest since contact".`;
     list.innerHTML = near.map(x => personRow(x.p, esc(distText(x.p)))).join('');
   } else if (sort === 'due') {
     const rank = p => { const n = daysSince(p.lastContact); return n === null ? -1 : n; };
     const arr = active.slice().sort((a, b) => rank(b) - rank(a));
-    hint.textContent = 'Longest since your last contact first. People with no date are at the bottom.';
+    hint.textContent = 'Longest since you last talked with them first. Not-home visits don\'t reset this. People with no date are at the bottom.';
     list.innerHTML = arr.map(p => personRow(p, distText(p) ? esc(distText(p)) : '')).join('');
+  } else if (sort === 'recent') {
+    const arr = active.slice().sort((a, b) => (b.lastVisit || '').localeCompare(a.lastVisit || '') || a.name.localeCompare(b.name));
+    hint.textContent = 'Most recent visit first, whether or not they were home.';
+    list.innerHTML = arr.map(p => personRow(p, p.lastVisit ? 'Visited ' + esc(agoOf(p.lastVisit)) : '')).join('');
   } else {
     const groups = {};
     for (const p of active) { const g = hasPin(p) ? (p.area || 'Other') : (p.phone ? 'Phone only' : 'No address yet'); (groups[g] ||= []).push(p); }
@@ -266,7 +300,9 @@ function renderPeople() {
   if (f === 'fix') arr = arr.filter(p => p.locationNote || (!hasPin(p) && p.address && !/new jersey|nj 0/i.test(p.address)));
   if (f === 'out') arr = arr.filter(p => hasPin(p) && p.inTerritory === false);
   if (q) arr = arr.filter(p => [p.name, p.address, p.notes, p.nextTopic, p.phone, ...p.visits.map(v => v.note)].join(' ').toLowerCase().includes(q));
-  arr.sort((a, b) => a.name.localeCompare(b.name));
+  const ps = document.querySelector('input[name=psort]:checked').value;
+  if (ps === 'recent') arr.sort((a, b) => (b.lastVisit || '').localeCompare(a.lastVisit || '') || a.name.localeCompare(b.name));
+  else arr.sort((a, b) => a.name.localeCompare(b.name));
   $('#people-count').textContent = `${arr.length} of ${state.people.filter(p => p.status !== 'archived').length}`;
   $('#people-list').innerHTML = arr.length ? arr.map(p => personRow(p)).join('') : `<div class="empty muted">${state.people.length ? 'Nobody matches.' : 'No one yet. Import your list in Settings, or tap Add.'}</div>`;
   bindRows($('#people-list'));
@@ -285,16 +321,18 @@ function openPerson(id) {
     <div class="actions">
       <button class="primary" id="pp-log">Log a visit</button>
       <button id="pp-plan">Plan a visit</button>
+      <button id="pp-map">${hasPin(p) ? 'Show on map' : 'Place on map'}</button>
       ${ph.map(x => `<a href="tel:${x.digits}">Call ${esc(x.label)}</a><a href="sms:${x.digits}">Text</a>`).join('')}
       ${p.address || hasPin(p) ? `<a href="${dirLink(p)}" target="_blank" rel="noopener">Google Maps</a><a href="${appleLink(p)}" target="_blank" rel="noopener">Apple Maps</a>` : ''}
     </div>
     ${p.nextTopic ? `<div class="kv"><b>Share next</b>${esc(p.nextTopic)}</div>` : ''}
     ${p.bestTime ? `<div class="kv"><b>Best time</b>${esc(p.bestTime)}</div>` : ''}
-    <div class="kv"><b>Last contact</b>${esc(p.lastContact ? prettyDate(p.lastContact) + ' (' + agoText(p) + ')' : (p.lastContactText || 'Unknown'))}</div>
+    <div class="kv"><b>Last contact (talked)</b>${esc(p.lastContact ? prettyDate(p.lastContact) + ' (' + agoText(p) + ')' : (p.lastContactText || 'Unknown'))}</div>
+    ${p.lastVisit && p.lastVisit > (p.lastContact || '') ? `<div class="kv"><b>Last visit</b>${esc(prettyDate(p.lastVisit))}, not home</div>` : ''}
     ${p.notes ? `<div class="kv"><b>Notes</b>${esc(p.notes)}</div>` : ''}
     ${sched.length ? `<div class="kv"><b>Planned</b>${sched.map(s => esc(slotText(s))).join('<br>')}</div>` : ''}
     <h3 style="margin-top:16px">History</h3>
-    ${p.visits.length ? p.visits.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(v => `<div class="visit"><b>${esc(prettyDate(v.date))}</b> ${esc(v.note || '')}</div>`).join('') : '<p class="muted">No visits logged yet.</p>'}
+    ${p.visits.length ? '<p class="muted small">Tap an entry to fix it.</p>' + p.visits.map((v, i) => ({ v, i })).sort((a, b) => (b.v.date || '').localeCompare(a.v.date || '')).map(({ v, i }) => `<div class="visit ${isContact(v) ? '' : 'nh'}" data-vi="${i}" role="button" tabindex="0"><b>${esc(prettyDate(v.date))}</b> <span class="vk">${isContact(v) ? 'Talked' : 'Not home'}</span> ${esc(v.note || '')}</div>`).join('') : '<p class="muted">No visits logged yet.</p>'}
     <div class="actions">
       <button id="pp-edit">Edit details</button>
       <button id="pp-pin">${hasPin(p) ? 'Move pin' : 'Set pin'}</button>
@@ -302,6 +340,8 @@ function openPerson(id) {
     </div>`);
   $('#pp-log').onclick = () => logVisit(p);
   $('#pp-plan').onclick = () => planVisit(p);
+  $('#pp-map').onclick = () => hasPin(p) ? showOnMap(p) : setPin(p);
+  document.querySelectorAll('#modal-body .visit[data-vi]').forEach(el => { el.onclick = () => editVisit(p, Number(el.dataset.vi)); el.onkeydown = e => { if (e.key === 'Enter') el.onclick(); }; });
   $('#pp-edit').onclick = () => editPerson(p);
   $('#pp-pin').onclick = () => setPin(p);
   $('#pp-arch').onclick = () => confirmBox(`Archive ${p.name}? They leave your lists but stay in your backup.`, 'Archive', async () => { p.status = 'archived'; await savePerson(p); toast('Archived'); });
@@ -309,6 +349,7 @@ function openPerson(id) {
 function logVisit(p) {
   openModal(`<h3>Log a visit with ${esc(p.name)}</h3>
     <label class="field">Date<input id="lv-date" type="date" value="${todayLocal()}"></label>
+    ${kindPicker('lv', 'contact')}
     <label class="field">What happened<textarea id="lv-note" placeholder="What you discussed, what you left, their question"></textarea></label>
     <label class="field">Share next time<input id="lv-next" type="text" value="${esc(p.nextTopic)}"></label>
     <label class="field">Best time to come back<input id="lv-best" type="text" value="${esc(p.bestTime)}"></label>
@@ -316,12 +357,38 @@ function logVisit(p) {
   $('#lv-cancel').onclick = () => openPerson(p.id);
   $('#lv-save').onclick = async () => {
     const date = $('#lv-date').value || todayLocal();
-    p.visits.push({ date, note: $('#lv-note').value.trim(), kind: 'visit' });
+    const kind = document.querySelector('input[name=lv-kind]:checked').value;
+    p.visits.push({ date, note: $('#lv-note').value.trim(), kind });
     p.nextTopic = $('#lv-next').value.trim(); p.bestTime = $('#lv-best').value.trim();
     // a logged visit fulfils any plan for that person on or before that date
     for (const s of state.schedule.filter(s => s.personId === p.id && s.date <= date && !s.done)) { s.done = true; await DB.put('schedule', s); }
-    await savePerson(p); toast('Visit saved'); openPerson(p.id);
+    await savePerson(p); toast(kind === 'contact' ? 'Contact saved' : 'Visit saved (not home)'); openPerson(p.id);
   };
+}
+function kindPicker(prefix, kind) {
+  return `<div class="field">Were they home?<div class="row wrap gap">
+    <label class="chip"><input type="radio" name="${prefix}-kind" value="contact" ${kind !== 'notHome' ? 'checked' : ''}> Talked with them</label>
+    <label class="chip"><input type="radio" name="${prefix}-kind" value="notHome" ${kind === 'notHome' ? 'checked' : ''}> Not home / no answer</label>
+  </div></div>`;
+}
+function editVisit(p, i) {
+  const v = p.visits[i]; if (!v) return;
+  openModal(`<h3>Fix this entry for ${esc(p.name)}</h3>
+    <label class="field">Date<input id="ev-date" type="date" value="${esc(v.date || '')}"></label>
+    ${kindPicker('ev', isContact(v) ? 'contact' : 'notHome')}
+    <label class="field">Note<textarea id="ev-note">${esc(v.note || '')}</textarea></label>
+    <div class="actions"><button id="ev-cancel">Cancel</button><button class="primary" id="ev-save">Save</button><button id="ev-del" class="danger">Delete entry</button></div>`);
+  $('#ev-cancel').onclick = () => openPerson(p.id);
+  $('#ev-save').onclick = async () => {
+    v.date = $('#ev-date').value || v.date; v.note = $('#ev-note').value.trim();
+    v.kind = document.querySelector('input[name=ev-kind]:checked').value;
+    await savePerson(p); toast('Entry updated'); openPerson(p.id);
+  };
+  $('#ev-del').onclick = () => confirmBox('Delete this history entry?', 'Delete', async () => { p.visits.splice(i, 1); await savePerson(p); toast('Entry deleted'); openPerson(p.id); }, true);
+}
+function showOnMap(p) {
+  closeModal(); location.hash = '#map';
+  setTimeout(() => { initMap(); map.invalidateSize(); map.setView([p.lat, p.lon], 18); showSheet(p); }, 150);
 }
 function editPerson(p, isNew) {
   openModal(`<h3>${isNew ? 'Add a return visit' : 'Edit ' + esc(p.name)}</h3>
@@ -339,7 +406,7 @@ function editPerson(p, isNew) {
     const name = $('#ep-name').value.trim(); if (!name) { toast('Add a name'); return; }
     const oldAddr = p.address;
     Object.assign(p, { name, address: $('#ep-addr').value.trim(), phone: $('#ep-phone').value.trim(), nextTopic: $('#ep-next').value.trim(), bestTime: $('#ep-best').value.trim(), notes: $('#ep-notes').value.trim() });
-    if (isNew) { const d = $('#ep-date').value || todayLocal(); p.visits.push({ date: d, note: 'First call', kind: 'visit' }); p.lastContact = d; }
+    if (isNew) { const d = $('#ep-date').value || todayLocal(); p.visits.push({ date: d, note: 'First call', kind: 'contact' }); }
     if ($('#ep-here').checked) {
       if (!state.me) { toast('Turn on location first'); startLocation(); return; }
       p.lat = state.me.lat; p.lon = state.me.lon; p.locationNote = '';
@@ -471,7 +538,7 @@ function parseCSV(text) {
     const last = (r[iL] || '').trim(); const ds = last.match(/\d{4}-\d{2}-\d{2}/g);
     const lc = ds ? ds.sort().pop() : null;
     return { id: 'c' + Date.now().toString(36) + n, name: (r[iN] || '').trim(), address: (r[iA] || '').trim(), phone: (r[iP] || '').trim(), lastContactText: last, lastContact: lc,
-      notes: (r[iNo] || '').trim(), nextTopic: '', bestTime: '', lat: null, lon: null, locationNote: '', status: 'active', visits: lc ? [{ date: lc, note: 'Imported', kind: 'visit' }] : [], area: '' };
+      notes: (r[iNo] || '').trim(), nextTopic: '', bestTime: '', lat: null, lon: null, locationNote: '', status: 'active', visits: lc ? [{ date: lc, note: 'Imported', kind: 'contact' }] : [], area: '' };
   });
 }
 async function importFile(file) {
@@ -485,6 +552,7 @@ async function importFile(file) {
   const existing = new Set(state.people.map(p => p.id));
   const dupes = people.filter(p => existing.has(p.id)).length;
   confirmBox(`Import ${people.length} people${dupes ? ` (${dupes} already here will be replaced with the file's version)` : ''}?`, 'Import', async () => {
+    people.forEach(p => { p.visits ||= []; delete p.schema; }); await migrate(people);
     await DB.putMany('people', people); if (schedule.length) await DB.putMany('schedule', schedule);
     await load(); renderAll(); toast(`Imported ${people.length}`);
     if (state.mapReady) map.invalidateSize();
@@ -514,7 +582,7 @@ async function main() {
   $('#btn-add').onclick = addPerson;
   $('#btn-walk').onclick = planWalk;
   $('#search').addEventListener('input', renderPeople);
-  document.querySelectorAll('input[name=pfilter]').forEach(r => r.onchange = renderPeople);
+  document.querySelectorAll('input[name=pfilter],input[name=psort]').forEach(r => r.onchange = renderPeople);
   document.querySelectorAll('input[name=nextsort]').forEach(r => r.onchange = renderNext);
   $('#modal-close').onclick = closeModal;
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
